@@ -1,0 +1,9 @@
+# Abaikan folder node_modules di backend & frontend
+**/node_modules/
+
+# Abaikan file sensitif .env (DB Supabase & secret key)
+**/.env
+.env
+
+# Abaikan folder build Next.js (kalau nanti frontend dibuat)
+**/.next/
