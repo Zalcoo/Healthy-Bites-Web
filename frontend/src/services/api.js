@@ -75,3 +75,21 @@ export const moderateRecipe = async (id, status, notes = '') => {
   if (!res.ok) throw new Error(data.error || 'Gagal memoderasi resep');
   return data;
 };
+
+// 4. COMMENTS API
+export const getComments = async (recipeId) => {
+  const res = await fetch(`${API_URL}/recipes/${recipeId}/comments`);
+  if (!res.ok) throw new Error('Gagal memuat komentar');
+  return res.json();
+};
+
+export const addComment = async (recipeId, content) => {
+  const res = await fetch(`${API_URL}/recipes/${recipeId}/comments`, {
+    method: 'POST',
+    headers: getAuthHeader(),
+    body: JSON.stringify({ content })
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Gagal mengirim komentar');
+  return data;
+};

@@ -27,6 +27,14 @@ export default function Home() {
   const [selectedRecipe, setSelectedRecipe] = useState(null);
   const [recipeDetailLoading, setRecipeDetailLoading] = useState(false);
 
+  // State Komentar Resep
+  const [comments, setComments] = useState([]);
+  const [commentsLoading, setCommentsLoading] = useState(false);
+  const [commentText, setCommentText] = useState('');
+  const [commentSubmitting, setCommentSubmitting] = useState(false);
+  const [commentError, setCommentError] = useState('');
+  const [commentSuccess, setCommentSuccess] = useState('');
+
   // State Auth & User
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(null);
@@ -197,16 +205,123 @@ export default function Home() {
   // Handle Buka Detail Resep
   const handleOpenRecipeDetail = async (recipeId) => {
     setRecipeDetailLoading(true);
+    setComments([]);
+    setCommentText('');
+    setCommentError('');
+    setCommentSuccess('');
     try {
       const res = await fetch(`${API_URL}/recipes/${recipeId}`);
       const data = await res.json();
       if (res.ok) {
         setSelectedRecipe(data);
+        fetchRecipeComments(recipeId);
       }
     } catch (err) {
       console.error('Gagal memuat detail resep:', err);
     } finally {
       setRecipeDetailLoading(false);
+    }
+  };
+
+  // Fetch Komentar Resep
+  const fetchRecipeComments = async (recipeId) => {
+    setCommentsLoading(true);
+    try {
+      const res = await fetch(`${API_URL}/recipes/${recipeId}/comments`);
+      const data = await res.json();
+      if (res.ok) {
+        setComments(Array.isArray(data) ? data : []);
+      }
+    } catch (err) {
+      console.error('Gagal memuat komentar:', err);
+    } finally {
+      setCommentsLoading(false);
+    }
+  };
+
+  // Handle Tambah Komentar
+  const handleAddCommentSubmit = async (e) => {
+    if (e) e.preventDefault();
+    if (!token) {
+      setIsLoginModalOpen(true);
+      return;
+    }
+    const trimmed = commentText.trim();
+    if (!trimmed) {
+      setCommentError('Komentar tidak boleh kosong!');
+      return;
+    }
+    setCommentSubmitting(true);
+    setCommentError('');
+    setCommentSuccess('');
+
+    try {
+      const res = await fetch(`${API_URL}/recipes/${selectedRecipe.id}/comments`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ content: trimmed })
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Gagal mengirim komentar');
+      }
+
+      setCommentText('');
+      setCommentSuccess('Komentar berhasil dikirim!');
+      setTimeout(() => setCommentSuccess(''), 3000);
+
+      const newComment = {
+        id: data.comment?.id || Date.now(),
+        content: trimmed,
+        created_at: data.comment?.created_at || new Date().toISOString(),
+        user_name: user?.name || 'Kamu'
+      };
+      setComments(prev => [newComment, ...prev]);
+    } catch (err) {
+      setCommentError(err.message || 'Terjadi kendala saat mengirim komentar');
+    } finally {
+      setCommentSubmitting(false);
+    }
+  };
+
+  // IME-safe Enter Submit handler (menghindari submit prematur pada IME composition)
+  const handleCommentKeyDown = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      if (e.isComposing || e.keyCode === 229) {
+        return;
+      }
+      if (commentText.trim() && !commentSubmitting) {
+        handleAddCommentSubmit(e);
+      }
+    }
+  };
+
+  // Format tanggal komentar ramah pembaca
+  const formatCommentDate = (dateString) => {
+    if (!dateString) return '';
+    try {
+      const date = new Date(dateString);
+      const now = new Date();
+      const diffSec = Math.floor((now - date) / 1000);
+      if (diffSec < 60) return 'Baru saja';
+      const diffMin = Math.floor(diffSec / 60);
+      if (diffMin < 60) return `${diffMin}m yang lalu`;
+      const diffHour = Math.floor(diffMin / 60);
+      if (diffHour < 24) return `${diffHour}j yang lalu`;
+      const diffDay = Math.floor(diffHour / 24);
+      if (diffDay < 7) return `${diffDay}h yang lalu`;
+      return date.toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric'
+      });
+    } catch {
+      return '';
     }
   };
 
@@ -1201,10 +1316,10 @@ export default function Home() {
       {/* MODAL DETAIL RESEP */}
       {selectedRecipe && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl space-y-6 my-8 border border-slate-100 relative">
+          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl space-y-6 my-8 border border-slate-100 relative max-h-[90vh] overflow-y-auto">
             <button 
               onClick={() => setSelectedRecipe(null)}
-              className="absolute top-6 right-6 w-9 h-9 rounded-full bg-slate-100 text-slate-500 hover:text-slate-800 flex items-center justify-center text-sm font-bold z-10"
+              className="absolute top-6 right-6 w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center text-sm font-bold z-10 cursor-pointer transition-colors"
             >
               ✕
             </button>
@@ -1265,6 +1380,187 @@ export default function Home() {
                         <li key={i}>{inst}</li>
                       )) : <li>{selectedRecipe.instructions}</li>}
                     </ol>
+                  </div>
+                </div>
+
+                {/* BAGIAN KOMENTAR DAN DISKUSI RESEP */}
+                <div className="pt-6 border-t border-slate-200/80 space-y-5">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center space-x-2.5">
+                      <span className="text-xl">💬</span>
+                      <h3 className="font-black text-slate-900 text-base">Diskusi & Komentar</h3>
+                      <span className="bg-emerald-100 text-emerald-800 text-xs font-black px-2.5 py-0.5 rounded-full">
+                        {comments.length}
+                      </span>
+                    </div>
+                    <span className="text-xs text-slate-400 font-medium hidden sm:inline">
+                      Bagikan review & tips memasakmu
+                    </span>
+                  </div>
+
+                  {/* FORMULIR KIRIM KOMENTAR */}
+                  {user ? (
+                    <form onSubmit={handleAddCommentSubmit} className="bg-slate-50/90 rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-xs space-y-3">
+                      <div className="flex items-center space-x-2.5 mb-1">
+                        <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-emerald-500 to-teal-400 text-white font-black text-xs flex items-center justify-center shadow-xs">
+                          {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
+                        </div>
+                        <div className="text-xs">
+                          <span className="font-bold text-slate-800">{user.name}</span>
+                          <span className="text-slate-400 ml-1.5 font-normal">Tulis ulasan atau modifikasi bahan</span>
+                        </div>
+                      </div>
+
+                      <div className="relative">
+                        <label htmlFor="recipe-comment-input" className="sr-only">
+                          Tulis komentar resep
+                        </label>
+                        <textarea
+                          id="recipe-comment-input"
+                          name="comment"
+                          rows="3"
+                          value={commentText}
+                          onChange={(e) => {
+                            setCommentText(e.target.value);
+                            if (commentError) setCommentError('');
+                          }}
+                          onKeyDown={handleCommentKeyDown}
+                          placeholder="Tulis pendapatmu... Contoh: Saya coba ganti susu almond dengan oat milk, rasanya tetap creamy dan lezat! 😋"
+                          className="w-full bg-white rounded-xl border border-slate-200 p-3.5 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all resize-y min-h-[80px]"
+                          disabled={commentSubmitting}
+                          maxLength={500}
+                        />
+                      </div>
+
+                      {commentError && (
+                        <p className="text-xs text-rose-500 font-semibold flex items-center space-x-1" aria-live="polite">
+                          <span>⚠️</span>
+                          <span>{commentError}</span>
+                        </p>
+                      )}
+
+                      {commentSuccess && (
+                        <p className="text-xs text-emerald-600 font-semibold flex items-center space-x-1" aria-live="polite">
+                          <span>✅</span>
+                          <span>{commentSuccess}</span>
+                        </p>
+                      )}
+
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+                        <div className="flex items-center space-x-2 text-[11px] text-slate-400">
+                          <kbd className="hidden sm:inline px-1.5 py-0.5 bg-slate-200/60 rounded text-[10px] font-mono text-slate-600">Enter</kbd>
+                          <span className="hidden sm:inline">kirim,</span>
+                          <kbd className="hidden sm:inline px-1.5 py-0.5 bg-slate-200/60 rounded text-[10px] font-mono text-slate-600">Shift+Enter</kbd>
+                          <span className="hidden sm:inline">baris baru •</span>
+                          <span>{commentText.length}/500</span>
+                        </div>
+
+                        <button
+                          type="submit"
+                          disabled={commentSubmitting || !commentText.trim()}
+                          className={`inline-flex items-center justify-center space-x-2 px-5 py-2.5 rounded-xl font-bold text-xs shadow-xs transition-all ${
+                            commentSubmitting || !commentText.trim()
+                              ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                              : 'bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white hover:shadow-md hover:shadow-emerald-600/20 cursor-pointer'
+                          }`}
+                        >
+                          {commentSubmitting ? (
+                            <>
+                              <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                              <span>Mengirim...</span>
+                            </>
+                          ) : (
+                            <>
+                              <span>Kirim Komentar</span>
+                              <svg className="w-3.5 h-3.5 rotate-45 transform -translate-y-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+                              </svg>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <div className="bg-gradient-to-r from-emerald-50 via-teal-50/60 to-emerald-50 border border-emerald-200/70 rounded-2xl p-5 text-center sm:text-left sm:flex items-center justify-between gap-4">
+                      <div className="space-y-1">
+                        <p className="font-bold text-slate-900 text-sm flex items-center justify-center sm:justify-start gap-1.5">
+                          <span>✨</span>
+                          <span>Tertarik ikut berdiskusi tentang resep ini?</span>
+                        </p>
+                        <p className="text-xs text-slate-600">
+                          Masuk ke akunmu untuk membagikan tips memasak, ulasan rasa, atau modifikasi bahan.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsLoginModalOpen(true);
+                          setIsRegisterMode(false);
+                        }}
+                        className="mt-3 sm:mt-0 whitespace-nowrap bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl shadow-xs hover:shadow-md transition-all cursor-pointer active:scale-95"
+                      >
+                        Masuk untuk Komentar
+                      </button>
+                    </div>
+                  )}
+
+                  {/* DAFTAR KOMENTAR */}
+                  <div className="space-y-3 pt-1">
+                    {commentsLoading ? (
+                      <div className="space-y-3 py-2">
+                        {[1, 2].map((n) => (
+                          <div key={n} className="bg-slate-50 border border-slate-100 rounded-2xl p-4 animate-pulse space-y-2">
+                            <div className="flex items-center space-x-2.5">
+                              <div className="w-7 h-7 bg-slate-200 rounded-full"></div>
+                              <div className="w-24 h-3 bg-slate-200 rounded"></div>
+                              <div className="w-16 h-2 bg-slate-100 rounded"></div>
+                            </div>
+                            <div className="w-3/4 h-3 bg-slate-200 rounded ml-9"></div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : comments.length === 0 ? (
+                      <div className="text-center py-8 px-4 bg-slate-50/60 rounded-2xl border border-dashed border-slate-200 space-y-2">
+                        <span className="text-3xl block">💭</span>
+                        <p className="font-bold text-sm text-slate-700">Belum ada diskusi untuk resep ini</p>
+                        <p className="text-xs text-slate-400 max-w-sm mx-auto">
+                          Jadilah yang pertama memberikan ulasan, tips memasak, atau variasi bahan!
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
+                        {comments.map((comment) => (
+                          <div
+                            key={comment.id}
+                            className="bg-slate-50/70 hover:bg-slate-50 transition-colors border border-slate-100 rounded-2xl p-4 space-y-2"
+                          >
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center space-x-2.5">
+                                <div className="w-7 h-7 rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 text-white font-bold text-xs flex items-center justify-center shadow-xs">
+                                  {comment.user_name ? comment.user_name.charAt(0).toUpperCase() : 'U'}
+                                </div>
+                                <div className="flex items-center space-x-2">
+                                  <span className="font-black text-xs text-slate-800">
+                                    {comment.user_name || 'Pengguna'}
+                                  </span>
+                                  {selectedRecipe.author_name && comment.user_name === selectedRecipe.author_name && (
+                                    <span className="bg-amber-100 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded-full border border-amber-200/80">
+                                      Pembuat Resep
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                              <span className="text-[11px] text-slate-400 font-medium">
+                                {formatCommentDate(comment.created_at)}
+                              </span>
+                            </div>
+                            <p className="text-xs sm:text-sm text-slate-700 leading-relaxed pl-9.5 whitespace-pre-line break-words">
+                              {comment.content}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
