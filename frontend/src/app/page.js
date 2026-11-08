@@ -4,8 +4,8 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { createClient } from '@supabase/supabase-js';
 
 // Inisialisasi Supabase Client untuk Frontend Storage Upload
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://xxxxxx.supabase.co';
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'eyJhbGciOi...';
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://doynjcemlrktofjfxdpv.supabase.co';
+const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_6lGRDTGixLro0zOzw62D1A_UI-aeREK';
 const supabaseClient = createClient(supabaseUrl, supabaseAnonKey);
 
 // Base API URL yang sudah langsung dipasang permanen ke backend Vercel kamu
