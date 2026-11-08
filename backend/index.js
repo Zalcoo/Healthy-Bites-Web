@@ -144,16 +144,21 @@ app.get('/api/recipes', async (req, res) => {
   try {
     let queryText = `
       SELECT r.id, r.title, r.description, r.category, r.cooking_time, r.servings, r.image_url, r.created_at,
-             n.calories, n.protein, n.carbs, n.fats, n.fiber,
-             u.name AS author_name, u.role AS author_role
+             COALESCE(n.calories, 0) AS calories, 
+             COALESCE(n.protein, 0) AS protein, 
+             COALESCE(n.carbs, 0) AS carbs, 
+             COALESCE(n.fats, 0) AS fats, 
+             COALESCE(n.fiber, 0) AS fiber,
+             COALESCE(u.name, 'Admin') AS author_name, 
+             COALESCE(u.role, 'admin') AS author_role
       FROM recipes r
-      JOIN nutritional_info n ON r.id = n.recipe_id
-      JOIN users u ON r.user_id = u.id
+      LEFT JOIN nutritional_info n ON r.id = n.recipe_id
+      LEFT JOIN users u ON r.user_id = u.id
       WHERE r.status = 'approved'
     `;
     const queryParams = [];
 
-    if (category) {
+    if (category && category !== 'All') {
       queryText += ` AND r.category = $1`;
       queryParams.push(category);
     }
@@ -164,11 +169,28 @@ app.get('/api/recipes', async (req, res) => {
     res.json(result.rows);
   } catch (err) {
     console.error('Error Get Recipes:', err.message);
-    res.status(500).json({ error: 'Gagal mengambil data resep' });
+    res.status(500).json({ error: 'Gagal mengambil data resep: ' + err.message });
   }
 });
 
-// 2. GET SINGLE RECIPE BY ID (Publik)
+// ✅ 2. ROUTE PENDING HARUS DI ATAS ROUTE /:id
+app.get('/api/recipes/pending', authenticateToken, requireAdmin, async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT r.*, u.name AS author_name, u.email AS author_email
+       FROM recipes r
+       JOIN users u ON r.user_id = u.id
+       WHERE r.status = 'pending'
+       ORDER BY r.created_at ASC`
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error('Error Admin Pending Recipes:', err.message);
+    res.status(500).json({ error: 'Gagal mengambil daftar resep pending' });
+  }
+});
+
+// ✅ 3. ROUTE /:id DIBAWAH ROUTE PENDING
 app.get('/api/recipes/:id', async (req, res) => {
   const { id } = req.params;
   try {
@@ -192,7 +214,7 @@ app.get('/api/recipes/:id', async (req, res) => {
   }
 });
 
-// 3. SUBMIT / ADD RECIPE (User / Admin)
+// 4. SUBMIT / ADD RECIPE (User / Admin)
 app.post('/api/recipes', authenticateToken, async (req, res) => {
   const {
     title, description, category, cooking_time, servings,
@@ -204,9 +226,7 @@ app.post('/api/recipes', authenticateToken, async (req, res) => {
     return res.status(400).json({ error: 'Judul, deskripsi, kategori, dan nutrisi wajib diisi!' });
   }
 
-  // Jika Admin langsung 'approved', jika User biasa 'pending'
   const initialStatus = req.user.role === 'admin' ? 'approved' : 'pending';
-
   const client = await pool.connect();
 
   try {
@@ -252,7 +272,7 @@ app.post('/api/recipes', authenticateToken, async (req, res) => {
 
 // ==================== ADMIN ROUTES ====================
 
-// 1. GET ALL PENDING RECIPES (Khusus Admin)
+// Alias path lama jika dibutuhkan
 app.get('/api/admin/pending-recipes', authenticateToken, requireAdmin, async (req, res) => {
   try {
     const result = await pool.query(
@@ -269,7 +289,54 @@ app.get('/api/admin/pending-recipes', authenticateToken, requireAdmin, async (re
   }
 });
 
-// 2. APPROVE OR REJECT RECIPE (Khusus Admin)
+// APPROVE OR REJECT RECIPE (Khusus Admin)
+app.patch('/api/recipes/:id/:action', authenticateToken, requireAdmin, async (req, res) => {
+  const { id, action } = req.params; // action bisa 'approve' atau 'decline'
+  
+  let status = '';
+  if (action === 'approve') status = 'approved';
+  else if (action === 'decline' || action === 'reject') status = 'rejected';
+  else {
+    return res.status(400).json({ error: 'Aksi tidak valid' });
+  }
+
+  const client = await pool.connect();
+
+  try {
+    await client.query('BEGIN');
+
+    const recipeResult = await client.query(
+      `UPDATE recipes SET status = $1 WHERE id = $2 RETURNING *`,
+      [status, id]
+    );
+
+    if (recipeResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Resep tidak ditemukan' });
+    }
+
+    await client.query(
+      `INSERT INTO recipe_approval_logs (recipe_id, admin_id, action, notes)
+       VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
+      [id, req.user.id, status, null]
+    );
+
+    await client.query('COMMIT');
+
+    res.json({
+      message: `Resep berhasil di-${status === 'approved' ? 'setujui' : 'tolak'}!`,
+      recipe: recipeResult.rows[0]
+    });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error('Error Moderate Recipe:', err.message);
+    res.status(500).json({ error: 'Gagal mengubah status resep' });
+  } finally {
+    client.release();
+  }
+});
+
+// Alias path lama untuk patch status
 app.patch('/api/admin/recipes/:id/status', authenticateToken, requireAdmin, async (req, res) => {
   const { id } = req.params;
   const { status, notes } = req.body;
@@ -295,7 +362,7 @@ app.patch('/api/admin/recipes/:id/status', authenticateToken, requireAdmin, asyn
 
     await client.query(
       `INSERT INTO recipe_approval_logs (recipe_id, admin_id, action, notes)
-       VALUES ($1, $2, $3, $4)`,
+       VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
       [id, req.user.id, status, notes || null]
     );
 
@@ -362,7 +429,61 @@ app.post('/api/recipes/:id/comments', authenticateToken, async (req, res) => {
   }
 });
 
-// Jalankan Server
-app.listen(PORT, () => {
-  console.log(`Server Backend berjalan di http://localhost:${PORT}`);
+// ==================== FAVORITE ROUTES ====================
+
+// 1. Simpan Resep ke Favorit
+app.post('/api/favorites', authenticateToken, async (req, res) => {
+  const { recipe_id } = req.body;
+  const user_id = req.user.id;
+  try {
+    await pool.query(
+      'INSERT INTO saved_recipes (user_id, recipe_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+      [user_id, recipe_id]
+    );
+    res.json({ message: 'Resep berhasil disimpan ke favorit' });
+  } catch (err) {
+    console.error('Error Add Favorite:', err.message);
+    res.status(500).json({ error: 'Gagal menyimpan resep ke favorit' });
+  }
 });
+
+// 2. Hapus Resep dari Favorit (Unbookmark)
+app.delete('/api/favorites/:recipeId', authenticateToken, async (req, res) => {
+  const { recipeId } = req.params;
+  const user_id = req.user.id;
+  try {
+    await pool.query(
+      'DELETE FROM saved_recipes WHERE user_id = $1 AND recipe_id = $2',
+      [user_id, recipeId]
+    );
+    res.json({ message: 'Resep dihapus dari favorit' });
+  } catch (err) {
+    console.error('Error Delete Favorite:', err.message);
+    res.status(500).json({ error: 'Gagal menghapus resep dari favorit' });
+  }
+});
+
+// 3. Ambil Daftar ID Resep Favorit Pengguna
+app.get('/api/favorites/my-ids', authenticateToken, async (req, res) => {
+  const user_id = req.user.id;
+  try {
+    const result = await pool.query(
+      'SELECT recipe_id FROM saved_recipes WHERE user_id = $1',
+      [user_id]
+    );
+    const ids = result.rows.map(row => row.recipe_id);
+    res.json(ids);
+  } catch (err) {
+    console.error('Error Get Favorites:', err.message);
+    res.status(500).json({ error: 'Gagal mengambil data favorit' });
+  }
+});
+
+// Jalankan Server (Lokal vs Vercel Serverless)
+if (process.env.NODE_ENV !== 'production') {
+  app.listen(PORT, () => {
+    console.log(`Server Backend berjalan di http://localhost:${PORT}`);
+  });
+}
+
+module.exports = app;
