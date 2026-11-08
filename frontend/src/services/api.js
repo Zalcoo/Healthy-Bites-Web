@@ -1,4 +1,4 @@
-const API_URL = 'http://localhost:5000/api';
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://healthy-bites-web.vercel.app/api';
 
 // Fungsi helper untuk mengambil token dari localStorage
 const getAuthHeader = () => {
