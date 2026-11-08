@@ -70,7 +70,7 @@ export default function Home() {
   // 1. Fetch Resep Disetujui dari Backend
   const fetchRecipes = () => {
     setLoading(true);
-    fetch('http://localhost:5000/api/recipes')
+    fetch(`${process.env.NEXT_PUBLIC_API_URL}/recipes`)
       .then(res => {
         if (!res.ok) throw new Error('Gagal mengambil data dari server backend');
         return res.json();
