@@ -8,8 +8,8 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://xxxxxx.supa
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'eyJhbGciOi...';
 const supabaseClient = createClient(supabaseUrl, supabaseAnonKey);
 
-// Base API URL
-const API_URL = process.env.NEXT_PUBLIC_API_URL || '${API_URL}';
+// Base API URL yang sudah langsung dipasang permanen ke backend Vercel kamu
+const API_URL = 'https://healthy-bites-web.vercel.app/api';
 
 export default function Home() {
   // State Utama Aplikasi
@@ -73,7 +73,7 @@ export default function Home() {
   // 1. Fetch Resep Disetujui dari Backend
   const fetchRecipes = () => {
     setLoading(true);
-    fetch(`${process.env.NEXT_PUBLIC_API_URL}/recipes`)
+    fetch(`${API_URL}/recipes`)
       .then(res => {
         if (!res.ok) throw new Error('Gagal mengambil data dari server backend');
         return res.json();
@@ -91,7 +91,7 @@ export default function Home() {
   // 2. Fetch Daftar Resep Pending Khusus Admin
   const fetchPendingRecipes = async (authToken) => {
     try {
-      const res = await fetch('${API_URL}/recipes/pending', {
+      const res = await fetch(`${API_URL}/recipes/pending`, {
         headers: { 'Authorization': `Bearer ${authToken}` }
       });
       const data = await res.json();
@@ -105,7 +105,7 @@ export default function Home() {
 
   // 3. Fetch Daftar Favorit Pengguna
   const fetchSavedFavorites = (authToken) => {
-    fetch('${API_URL}/favorites/my-ids', {
+    fetch(`${API_URL}/favorites/my-ids`, {
       headers: { 'Authorization': `Bearer ${authToken}` }
     })
       .then(res => res.json())
@@ -122,7 +122,7 @@ export default function Home() {
     const savedToken = localStorage.getItem('token');
     if (savedToken) {
       setToken(savedToken);
-      fetch('${API_URL}/auth/me', {
+      fetch(`${API_URL}/auth/me`, {
         headers: { 'Authorization': `Bearer ${savedToken}` }
       })
         .then(res => res.json())
@@ -233,7 +233,7 @@ export default function Home() {
           headers: { 'Authorization': `Bearer ${token}` }
         });
       } else {
-        await fetch('${API_URL}/favorites', {
+        await fetch(`${API_URL}/favorites`, {
           method: 'POST',
           headers: { 
             'Content-Type': 'application/json',
@@ -254,7 +254,7 @@ export default function Home() {
     setAuthError('');
     setAuthSuccess('');
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/auth/login`, {
+      const res = await fetch(`${API_URL}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: emailInput, password: passwordInput })
@@ -281,7 +281,7 @@ export default function Home() {
     setAuthError('');
     setAuthSuccess('');
     try {
-      const res = await fetch('${API_URL}/auth/register', {
+      const res = await fetch(`${API_URL}/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: nameInput, email: emailInput, password: passwordInput, role: 'user' })
@@ -348,7 +348,7 @@ export default function Home() {
       const ingredientsArray = recipeForm.ingredients.split('\n').filter(i => i.trim() !== '');
       const instructionsArray = recipeForm.instructions.split('\n').filter(i => i.trim() !== '');
 
-      const res = await fetch('${API_URL}/recipes', {
+      const res = await fetch(`${API_URL}/recipes`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -649,7 +649,7 @@ export default function Home() {
             ) : error ? (
               <div className="bg-rose-50 border border-rose-200 text-rose-700 p-6 rounded-2xl text-center space-y-2 shadow-sm">
                 <p className="font-bold text-base">⚠️ {error}</p>
-                <p className="text-xs text-rose-600">Pastikan server backend Node.js kamu aktif di port 5000.</p>
+                <p className="text-xs text-rose-600">Pastikan server backend Node.js kamu aktif.</p>
               </div>
             ) : filteredRecipes.length === 0 ? (
               <div className="bg-white rounded-3xl border border-slate-200/80 p-12 text-center space-y-3 shadow-sm">
