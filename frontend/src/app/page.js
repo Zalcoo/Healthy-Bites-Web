@@ -8,6 +8,9 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://xxxxxx.supa
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'eyJhbGciOi...';
 const supabaseClient = createClient(supabaseUrl, supabaseAnonKey);
 
+// Base API URL
+const API_URL = process.env.NEXT_PUBLIC_API_URL || '${API_URL}';
+
 export default function Home() {
   // State Utama Aplikasi
   const [activeTab, setActiveTab] = useState('home'); // 'home', 'favorites', 'profile', 'about', 'admin'
@@ -88,7 +91,7 @@ export default function Home() {
   // 2. Fetch Daftar Resep Pending Khusus Admin
   const fetchPendingRecipes = async (authToken) => {
     try {
-      const res = await fetch('http://localhost:5000/api/recipes/pending', {
+      const res = await fetch('${API_URL}/recipes/pending', {
         headers: { 'Authorization': `Bearer ${authToken}` }
       });
       const data = await res.json();
@@ -102,7 +105,7 @@ export default function Home() {
 
   // 3. Fetch Daftar Favorit Pengguna
   const fetchSavedFavorites = (authToken) => {
-    fetch('http://localhost:5000/api/favorites/my-ids', {
+    fetch('${API_URL}/favorites/my-ids', {
       headers: { 'Authorization': `Bearer ${authToken}` }
     })
       .then(res => res.json())
@@ -119,7 +122,7 @@ export default function Home() {
     const savedToken = localStorage.getItem('token');
     if (savedToken) {
       setToken(savedToken);
-      fetch('http://localhost:5000/api/auth/me', {
+      fetch('${API_URL}/auth/me', {
         headers: { 'Authorization': `Bearer ${savedToken}` }
       })
         .then(res => res.json())
@@ -154,7 +157,7 @@ export default function Home() {
 
     setAdminActionLoading(true);
     try {
-      const res = await fetch(`http://localhost:5000/api/recipes/${recipeId}/${action}`, {
+      const res = await fetch(`${API_URL}/recipes/${recipeId}/${action}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -195,7 +198,7 @@ export default function Home() {
   const handleOpenRecipeDetail = async (recipeId) => {
     setRecipeDetailLoading(true);
     try {
-      const res = await fetch(`http://localhost:5000/api/recipes/${recipeId}`);
+      const res = await fetch(`${API_URL}/recipes/${recipeId}`);
       const data = await res.json();
       if (res.ok) {
         setSelectedRecipe(data);
@@ -225,12 +228,12 @@ export default function Home() {
 
     try {
       if (isAlreadySaved) {
-        await fetch(`http://localhost:5000/api/favorites/${recipeId}`, {
+        await fetch(`${API_URL}/favorites/${recipeId}`, {
           method: 'DELETE',
           headers: { 'Authorization': `Bearer ${token}` }
         });
       } else {
-        await fetch('http://localhost:5000/api/favorites', {
+        await fetch('${API_URL}/favorites', {
           method: 'POST',
           headers: { 
             'Content-Type': 'application/json',
@@ -251,7 +254,7 @@ export default function Home() {
     setAuthError('');
     setAuthSuccess('');
     try {
-      const res = await fetch('http://localhost:5000/api/auth/login', {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: emailInput, password: passwordInput })
@@ -278,7 +281,7 @@ export default function Home() {
     setAuthError('');
     setAuthSuccess('');
     try {
-      const res = await fetch('http://localhost:5000/api/auth/register', {
+      const res = await fetch('${API_URL}/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: nameInput, email: emailInput, password: passwordInput, role: 'user' })
@@ -345,7 +348,7 @@ export default function Home() {
       const ingredientsArray = recipeForm.ingredients.split('\n').filter(i => i.trim() !== '');
       const instructionsArray = recipeForm.instructions.split('\n').filter(i => i.trim() !== '');
 
-      const res = await fetch('http://localhost:5000/api/recipes', {
+      const res = await fetch('${API_URL}/recipes', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
